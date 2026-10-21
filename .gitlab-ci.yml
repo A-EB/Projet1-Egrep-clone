@@ -1,0 +1,25 @@
+image: gcc:latest
+
+stages:
+  - build
+  - test
+
+build_project:
+  stage: build
+  script:
+    - make clean
+    - make all
+  artifacts:
+    paths:
+      - my_egrep
+      - testbeds
+      - run_tests
+    expire_in: 1 hour
+
+unit_and_egrep_tests:
+  stage: test
+  dependencies:
+    - build_project
+  script:
+    - apt-get update -qq && apt-get install -y -qq grep
+    - ./run_tests
