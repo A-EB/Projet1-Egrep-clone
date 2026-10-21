@@ -1,12 +1,54 @@
 image: gcc:latest
 
 stages:
-  - build_and_test
+  - build
+  - test
 
-compile_and_run_tests:
-  stage: build_and_test
+build_project:
+  stage: build
   script:
-    - apt-get update -qq && apt-get install -y -qq grep make
+    - apt-get update -qq && apt-get install -y -qq make
     - make clean
     - make all
-    - make test
+  artifacts:
+    paths:
+      - my_egrep
+      - testbeds
+      - run_tests
+    expire_in: 1 hour
+
+test_case_1_kmp:
+  stage: test
+  dependencies:
+    - build_project
+  script:
+    - ./run_tests 1
+
+test_case_2_syntax:
+  stage: test
+  dependencies:
+    - build_project
+  script:
+    - ./run_tests 2
+
+test_case_3_ere:
+  stage: test
+  dependencies:
+    - build_project
+  script:
+    - ./run_tests 3
+
+test_case_4_equivalence:
+  stage: test
+  dependencies:
+    - build_project
+  script:
+    - ./run_tests 4
+
+test_case_5_egrep_diff:
+  stage: test
+  dependencies:
+    - build_project
+  script:
+    - apt-get update -qq && apt-get install -y -qq grep
+    - ./run_tests 5

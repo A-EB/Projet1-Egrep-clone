@@ -224,16 +224,21 @@ static void tester_contre_egrep_systeme(void) {
     remove(fichier_tmp);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    int target_case = 0;
+    if (argc > 1) {
+        target_case = atoi(argv[1]);
+    }
+
     printf("============================================================\n");
     printf("   SUITE DE TESTS AUTOMATISÉS DAAR (KMP, AFD & EGREP)       \n");
     printf("============================================================\n");
 
-    tester_kmp_unitaire();
-    tester_routage_et_syntaxe();
-    tester_operateurs_ere();
-    tester_concordance_kmp_afd();
-    tester_contre_egrep_systeme();
+    if (target_case == 0 || target_case == 1) tester_kmp_unitaire();
+    if (target_case == 0 || target_case == 2) tester_routage_et_syntaxe();
+    if (target_case == 0 || target_case == 3) tester_operateurs_ere();
+    if (target_case == 0 || target_case == 4) tester_concordance_kmp_afd();
+    if (target_case == 0 || target_case == 5) tester_contre_egrep_systeme();
 
     printf("\n============================================================\n");
     printf(" Bilan : %d tests réussis, %d échecs.\n", tests_reussis, tests_echoues);
