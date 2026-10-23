@@ -8,7 +8,6 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-
 /* ==========================================
  * MACROS (Issues de RegEx.java / automata.py)
  * ========================================== */
@@ -20,9 +19,11 @@
 #define PARENTHESEOUVRANT 0x16641664
 #define PARENTHESEFERMANT 0x51515151
 #define DOT               0xD07
+#define EPSILON           -1
 
-#define MAX_ETATS_AFN 64
-#define MAX_ETATS_AFD 512
+#define MAX_ETATS_AFN     256
+#define MAX_ETATS_AFD     512
+#define TAILLE_HACHAGE    127
 
 typedef struct {
     size_t debut;
@@ -45,16 +46,37 @@ typedef struct ArbreRegEx {
 } ArbreRegEx;
 
 /* ==========================================
- * ÉTAPE 2 : AFN-ε D'AHO-ULLMAN
+ * ÉTAPE 2 : AFN-ε PAR LISTES D'ADJACENCE
  * ========================================== */
+typedef struct TransitionAFN {
+    int symbole;                 /* Caractère ASCII, DOT, ou EPSILON (-1) */
+    int etat_cible;              /* État d'arrivée de la transition */
+    struct TransitionAFN *suiv;  /* Maillon suivant dans la liste chaînée */
+} TransitionAFN;
+
 typedef struct {
     int nombre_etats;
     int etat_initial;
     int etat_acceptant;
-    uint64_t epsilon[MAX_ETATS_AFN];
-    int trans_symbole[MAX_ETATS_AFN];
-    uint64_t trans_cible[MAX_ETATS_AFN];
+    TransitionAFN *transitions[MAX_ETATS_AFN]; /* Liste chaînée par état */
 } AutomateAFNEpsilon;
+
+/* ==========================================
+ * ÉTAPE 3 : TABLE DE HACHAGE DES SOUS-ENSEMBLES
+ * ========================================== */
+typedef struct {
+    bool present[MAX_ETATS_AFN]; /* present[i] == true si l'état i est dans l'ensemble */
+} SousEnsembleEtats;
+
+typedef struct EntreeHachage {
+    SousEnsembleEtats sous_ensemble; /* Clé : le sous-ensemble d'états de l'AFN */
+    int id_etat_afd;                 /* Valeur : le numéro d'état correspondant dans l'AFD */
+    struct EntreeHachage *suiv;      /* Gestion des collisions par chaînage */
+} EntreeHachage;
+
+typedef struct {
+    EntreeHachage *alveoles[TAILLE_HACHAGE];
+} TableHachageSousEnsembles;
 
 /* ==========================================
  * ÉTAPES 3 & 4 : AFD & AFD MINIMISÉ

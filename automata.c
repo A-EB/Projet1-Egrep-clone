@@ -184,7 +184,6 @@ static bool traiter_parenthese(ArbreRegEx ***p_arbres, int *p_n) {
                 free(res); free(arbres);
                 return false;
             }
-            /* Remettre le contenu dans l'ordre */
             for (int k = 0; k < c_len / 2; k++) {
                 ArbreRegEx *tmp = contenu[k];
                 contenu[k] = contenu[c_len - 1 - k];
@@ -354,119 +353,239 @@ ArbreRegEx *analyser_expression_reguliere_vers_ast(const char *motif) {
     return retirer_protection(brut);
 }
 
-/* ==========================================
- * ÉTAPE 2 : AFN-ε D'AHO-ULLMAN
- * ========================================== */
+/* ================================================================
+ * ÉTAPE 2 : AFN-ε D'AHO-ULLMAN PAR LISTES CHAÎNÉES D'ADJACENCE
+ * ================================================================ */
 static int nouvel_etat_afn(AutomateAFNEpsilon *afn) {
-    int s = afn->nombre_etats++;
-    afn->epsilon[s] = 0ULL;
-    afn->trans_symbole[s] = -1;
-    afn->trans_cible[s] = 0ULL;
-    return s;
+    int etat = afn->nombre_etats++;
+    afn->transitions[etat] = NULL;
+    return etat;
+}
+
+static void ajouter_transition_afn(AutomateAFNEpsilon *afn, int depart, int symbole, int arrivee) {
+    TransitionAFN *nouv = malloc(sizeof(TransitionAFN));
+    nouv->symbole = symbole;
+    nouv->etat_cible = arrivee;
+    nouv->suiv = afn->transitions[depart];
+    afn->transitions[depart] = nouv;
+}
+
+static void liberer_afn(AutomateAFNEpsilon *afn) {
+    for (int i = 0; i < afn->nombre_etats; i++) {
+        TransitionAFN *courant = afn->transitions[i];
+        while (courant != NULL) {
+            TransitionAFN *suiv = courant->suiv;
+            free(courant);
+            courant = suiv;
+        }
+        afn->transitions[i] = NULL;
+    }
 }
 
 static void construire_afn_recursif(const ArbreRegEx *noeud, AutomateAFNEpsilon *afn, int *depart, int *arrivee) {
+    /* Cas de base : Feuille (caractère ASCII ou DOT) */
     if (noeud->nb_sous_arbres == 0) {
         int s = nouvel_etat_afn(afn);
         int f = nouvel_etat_afn(afn);
-        afn->trans_symbole[s] = noeud->racine;
-        afn->trans_cible[s] |= (1ULL << f);
-        *depart = s; *arrivee = f;
+        ajouter_transition_afn(afn, s, noeud->racine, f);
+        *depart = s;
+        *arrivee = f;
         return;
     }
+
+    /* Concaténation : on relie la fin du 1er au début du 2nd par EPSILON */
     if (noeud->racine == CONCAT) {
         int sg, fg, sd, fd;
         construire_afn_recursif(noeud->sous_arbres[0], afn, &sg, &fg);
         construire_afn_recursif(noeud->sous_arbres[1], afn, &sd, &fd);
-        afn->epsilon[fg] |= (1ULL << sd);
-        *depart = sg; *arrivee = fd;
-    } else if (noeud->racine == ALTERN) {
+        ajouter_transition_afn(afn, fg, EPSILON, sd);
+        *depart = sg;
+        *arrivee = fd;
+    }
+    /* Alternative (|) : nouvel état d'entrée et de sortie reliés par EPSILON */
+    else if (noeud->racine == ALTERN) {
         int s = nouvel_etat_afn(afn);
         int f = nouvel_etat_afn(afn);
         int sg, fg, sd, fd;
         construire_afn_recursif(noeud->sous_arbres[0], afn, &sg, &fg);
         construire_afn_recursif(noeud->sous_arbres[1], afn, &sd, &fd);
-        afn->epsilon[s] |= (1ULL << sg) | (1ULL << sd);
-        afn->epsilon[fg] |= (1ULL << f);
-        afn->epsilon[fd] |= (1ULL << f);
-        *depart = s; *arrivee = f;
-    } else if (noeud->racine == ETOILE) {
+        ajouter_transition_afn(afn, s, EPSILON, sg);
+        ajouter_transition_afn(afn, s, EPSILON, sd);
+        ajouter_transition_afn(afn, fg, EPSILON, f);
+        ajouter_transition_afn(afn, fd, EPSILON, f);
+        *depart = s;
+        *arrivee = f;
+    }
+    /* Étoile (*) : 0 ou plusieurs répétitions */
+    else if (noeud->racine == ETOILE) {
         int s = nouvel_etat_afn(afn);
         int f = nouvel_etat_afn(afn);
         int se, fe;
         construire_afn_recursif(noeud->sous_arbres[0], afn, &se, &fe);
-        afn->epsilon[s] |= (1ULL << se) | (1ULL << f);
-        afn->epsilon[fe] |= (1ULL << se) | (1ULL << f);
-        *depart = s; *arrivee = f;
-    } else if (noeud->racine == PLUS) {
+        ajouter_transition_afn(afn, s, EPSILON, se);
+        ajouter_transition_afn(afn, s, EPSILON, f);
+        ajouter_transition_afn(afn, fe, EPSILON, se);
+        ajouter_transition_afn(afn, fe, EPSILON, f);
+        *depart = s;
+        *arrivee = f;
+    }
+    /* Plus (+) : 1 ou plusieurs répétitions */
+    else if (noeud->racine == PLUS) {
         int s = nouvel_etat_afn(afn);
         int f = nouvel_etat_afn(afn);
         int se, fe;
         construire_afn_recursif(noeud->sous_arbres[0], afn, &se, &fe);
-        afn->epsilon[s] |= (1ULL << se);
-        afn->epsilon[fe] |= (1ULL << se) | (1ULL << f);
-        *depart = s; *arrivee = f;
+        ajouter_transition_afn(afn, s, EPSILON, se);
+        ajouter_transition_afn(afn, fe, EPSILON, se);
+        ajouter_transition_afn(afn, fe, EPSILON, f);
+        *depart = s;
+        *arrivee = f;
     }
 }
 
-/* ==========================================
- * ÉTAPE 3 : DÉTERMINISATION (SOUS-ENSEMBLES)
- * ========================================== */
-static uint64_t fermeture_epsilon(const AutomateAFNEpsilon *afn, uint64_t etats) {
-    uint64_t fermeture = etats;
-    uint64_t pile = etats;
-    while (pile) {
-        int u = __builtin_ctzll(pile);
-        pile &= ~(1ULL << u);
-        uint64_t suivants = afn->epsilon[u] & ~fermeture;
-        fermeture |= suivants;
-        pile |= suivants;
+/* ================================================================
+ * ÉTAPE 3 : DÉTERMINISATION AVEC TABLE DE HACHAGE & SOUS-ENSEMBLES
+ * ================================================================ */
+
+/* Calcule l'indice de hachage d'un sous-ensemble d'états (Fonction polynomiale) */
+static unsigned int hacher_sous_ensemble(const SousEnsembleEtats *ens, int nb_etats_afn) {
+    unsigned int h = 0;
+    for (int i = 0; i < nb_etats_afn; i++) {
+        if (ens->present[i]) {
+            h = (h * 31 + (unsigned int)(i + 1)) % TAILLE_HACHAGE;
+        }
     }
-    return fermeture;
+    return h;
+}
+
+/* Compare si deux sous-ensembles contiennent exactement les mêmes états AFN */
+static bool sous_ensembles_egaux(const SousEnsembleEtats *a, const SousEnsembleEtats *b, int nb_etats_afn) {
+    for (int i = 0; i < nb_etats_afn; i++) {
+        if (a->present[i] != b->present[i]) return false;
+    }
+    return true;
+}
+
+/* Cherche un sous-ensemble dans la table de hachage (renvoie son ID AFD ou -1) */
+static int chercher_dans_table_hachage(const TableHachageSousEnsembles *table, const SousEnsembleEtats *ens, int nb_etats_afn) {
+    unsigned int indice = hacher_sous_ensemble(ens, nb_etats_afn);
+    EntreeHachage *courant = table->alveoles[indice];
+    while (courant != NULL) {
+        if (sous_ensembles_egaux(&courant->sous_ensemble, ens, nb_etats_afn)) {
+            return courant->id_etat_afd;
+        }
+        courant = courant->suiv;
+    }
+    return -1;
+}
+
+/* Insère un nouveau sous-ensemble dans la table de hachage */
+static void inserer_dans_table_hachage(TableHachageSousEnsembles *table, const SousEnsembleEtats *ens, int id_afd, int nb_etats_afn) {
+    unsigned int indice = hacher_sous_ensemble(ens, nb_etats_afn);
+    EntreeHachage *nouv = malloc(sizeof(EntreeHachage));
+    nouv->sous_ensemble = *ens;
+    nouv->id_etat_afd = id_afd;
+    nouv->suiv = table->alveoles[indice];
+    table->alveoles[indice] = nouv;
+}
+
+static void liberer_table_hachage(TableHachageSousEnsembles *table) {
+    for (int i = 0; i < TAILLE_HACHAGE; i++) {
+        EntreeHachage *courant = table->alveoles[i];
+        while (courant != NULL) {
+            EntreeHachage *suiv = courant->suiv;
+            free(courant);
+            courant = suiv;
+        }
+        table->alveoles[i] = NULL;
+    }
+}
+
+/* Calcule la fermeture transitive par ε-transitions à l'aide d'une pile classique */
+static void calculer_fermeture_epsilon(const AutomateAFNEpsilon *afn, SousEnsembleEtats *ens) {
+    int pile[MAX_ETATS_AFN];
+    int sommet = 0;
+
+    for (int i = 0; i < afn->nombre_etats; i++) {
+        if (ens->present[i]) {
+            pile[sommet++] = i;
+        }
+    }
+
+    while (sommet > 0) {
+        int etat_u = pile[--sommet];
+        for (TransitionAFN *t = afn->transitions[etat_u]; t != NULL; t = t->suiv) {
+            if (t->symbole == EPSILON && !ens->present[t->etat_cible]) {
+                ens->present[t->etat_cible] = true;
+                pile[sommet++] = t->etat_cible;
+            }
+        }
+    }
 }
 
 static void determiner_automate(const AutomateAFNEpsilon *afn, AutomateDeterministe *afd) {
-    uint64_t sous_ensembles[MAX_ETATS_AFD];
-    int nb_afd = 0;
+    TableHachageSousEnsembles table_hachage;
+    for (int i = 0; i < TAILLE_HACHAGE; i++) table_hachage.alveoles[i] = NULL;
 
-    uint64_t init_set = fermeture_epsilon(afn, 1ULL << afn->etat_initial);
-    sous_ensembles[nb_afd++] = init_set;
-    afd->etat_initial = 0;
+    SousEnsembleEtats file_attente[MAX_ETATS_AFD];
+    int nb_etats_afd = 0;
 
     for (int i = 0; i < MAX_ETATS_AFD; i++) {
         afd->est_acceptant[i] = false;
         for (int c = 0; c < 256; c++) afd->transitions[i][c] = -1;
     }
-    afd->est_acceptant[0] = ((init_set & (1ULL << afn->etat_acceptant)) != 0);
 
-    for (int curr = 0; curr < nb_afd; curr++) {
-        uint64_t ens = sous_ensembles[curr];
+    /* 1. État initial de l'AFD = ε-fermeture({etat_initial_afn}) */
+    SousEnsembleEtats init_ens;
+    memset(&init_ens, 0, sizeof(SousEnsembleEtats));
+    init_ens.present[afn->etat_initial] = true;
+    calculer_fermeture_epsilon(afn, &init_ens);
+
+    file_attente[nb_etats_afd] = init_ens;
+    inserer_dans_table_hachage(&table_hachage, &init_ens, nb_etats_afd, afn->nombre_etats);
+    afd->etat_initial = 0;
+    afd->est_acceptant[0] = init_ens.present[afn->etat_acceptant];
+    nb_etats_afd++;
+
+    /* 2. Parcours en largeur (BFS) des sous-ensembles */
+    for (int id_courant = 0; id_courant < nb_etats_afd; id_courant++) {
+        SousEnsembleEtats ens_courant = file_attente[id_courant];
+
         for (int c = 0; c < 256; c++) {
             if (c == '\n') continue;
-            uint64_t cibles = 0ULL;
-            uint64_t temp = ens;
-            while (temp) {
-                int u = __builtin_ctzll(temp);
-                temp &= ~(1ULL << u);
-                if (afn->trans_symbole[u] == c || afn->trans_symbole[u] == DOT) {
-                    cibles |= afn->trans_cible[u];
+
+            SousEnsembleEtats ens_suivant;
+            memset(&ens_suivant, 0, sizeof(SousEnsembleEtats));
+            bool au_moins_une_cible = false;
+
+            for (int u = 0; u < afn->nombre_etats; u++) {
+                if (!ens_courant.present[u]) continue;
+                for (TransitionAFN *t = afn->transitions[u]; t != NULL; t = t->suiv) {
+                    if (t->symbole == c || t->symbole == DOT) {
+                        ens_suivant.present[t->etat_cible] = true;
+                        au_moins_une_cible = true;
+                    }
                 }
             }
-            if (!cibles) continue;
-            uint64_t suiv = fermeture_epsilon(afn, cibles);
-            int id_suiv = -1;
-            for (int k = 0; k < nb_afd; k++) {
-                if (sous_ensembles[k] == suiv) { id_suiv = k; break; }
+
+            if (!au_moins_une_cible) continue;
+
+            calculer_fermeture_epsilon(afn, &ens_suivant);
+
+            /* Recherche en O(1) moyen dans la table de hachage */
+            int id_suivant = chercher_dans_table_hachage(&table_hachage, &ens_suivant, afn->nombre_etats);
+            if (id_suivant == -1 && nb_etats_afd < MAX_ETATS_AFD) {
+                id_suivant = nb_etats_afd++;
+                file_attente[id_suivant] = ens_suivant;
+                inserer_dans_table_hachage(&table_hachage, &ens_suivant, id_suivant, afn->nombre_etats);
+                afd->est_acceptant[id_suivant] = ens_suivant.present[afn->etat_acceptant];
             }
-            if (id_suiv == -1 && nb_afd < MAX_ETATS_AFD) {
-                id_suiv = nb_afd++;
-                sous_ensembles[id_suiv] = suiv;
-                afd->est_acceptant[id_suiv] = ((suiv & (1ULL << afn->etat_acceptant)) != 0);
-            }
-            afd->transitions[curr][c] = id_suiv;
+            afd->transitions[id_courant][c] = id_suivant;
         }
     }
-    afd->nombre_etats = nb_afd;
+
+    afd->nombre_etats = nb_etats_afd;
+    liberer_table_hachage(&table_hachage);
 }
 
 /* ==========================================
@@ -541,6 +660,8 @@ bool compiler_expression_reguliere(const char *motif, AutomateDeterministe *afd_
 
     AutomateDeterministe afd_brut;
     determiner_automate(&afn, &afd_brut);
+    liberer_afn(&afn);
+
     minimiser_automate(&afd_brut, afd_sortie);
     return true;
 }
