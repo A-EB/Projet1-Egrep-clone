@@ -12,7 +12,7 @@ Ce dépôt contient l'implémentation complète du **Projet 1 de l'UE DAAR** (Ma
 
 ## 📁 Structure du Projet
 
-Le projet est entièrement développé en **Langage C (C11)** pour les moteurs de recherche, et en **Python** pour la visualisation graphique des performances :
+Le projet est entièrement développé en **Langage C** pour les moteurs de recherche, et en **Python** pour la visualisation graphique des performances :
 
 * `egrep_clone.h` : Fichier d'en-tête regroupant les structures de données (AST, AFN-$\varepsilon$, AFD, tables de transitions), les macros hexadécimales issues du cours et les prototypes.
 * `automata.c` : Implémentation du pipeline de la **Séance 1** (AST $\rightarrow$ AFN-ε par Aho-Ullman $\rightarrow$ Déterminisation par sous-ensembles $\rightarrow$ Minimisation de Moore $\rightarrow$ Recherche DFA).
