@@ -9,7 +9,7 @@
 #include <sys/types.h>
 
 /* ==========================================
- * MACROS (Issues de RegEx.java / automata.py)
+ * MACROS ET CONSTANTES
  * ========================================== */
 #define CONCAT            0xC04CA7
 #define ETOILE            0xE7011E
