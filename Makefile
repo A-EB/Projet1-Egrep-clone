@@ -26,5 +26,10 @@ $(TARGET_TESTS): tests.o $(OBJS_COMMON)
 test: $(TARGET_TESTS)
 	./$(TARGET_TESTS)
 
+data:
+	sh ./download_data.sh
+
 clean:
 	rm -f *.o $(TARGET_EGREP) $(TARGET_BENCH) $(TARGET_TESTS) test_corpus_ci.txt
+
+.PHONY: all test data clean

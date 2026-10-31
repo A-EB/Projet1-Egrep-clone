@@ -42,6 +42,16 @@ Pour nettoyer les fichiers objets et binaires :
 make clean
 ```
 
+### Corpus Gutenberg
+
+Les textes du corpus ne sont pas inclus dans le projet pour respecter la limite de taille. Téléchargez-les dans `Data/` avant d'utiliser le menu ou les benchmarks :
+
+```bash
+make data
+```
+
+Cette commande nécessite `curl` et récupère les éditions Project Gutenberg utilisées par le projet. Les fichiers téléchargés sont ignorés par Git.
+
 ---
 
 ## 🚀 Guide d'Utilisation
